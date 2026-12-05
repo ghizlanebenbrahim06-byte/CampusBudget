@@ -1,0 +1,393 @@
+import React, { useState } from 'react';
+import { 
+ StyleSheet, 
+  Text, 
+  View, 
+  TextInput, 
+  Pressable, 
+  FlatList, 
+  SafeAreaView 
+} from 'react-native';
+
+type Categorie = 'Cours' | 'Transport' | 'Vie';
+type Depense = {
+  id: number;
+  libelle: string;
+  montant: number;
+  categorie: Categorie;
+  validee: boolean;
+};
+
+const DEPENSES_INITIALES: Depense[] = [
+  { id: 1, libelle: 'Cahier', montant: 35, categorie: 'Cours', validee: true },
+  { id: 2, libelle: 'Transport', montant: 20, categorie: 'Transport', validee: false },
+  { id: 3, libelle: 'Livre', montant: 120, categorie: 'Cours', validee: true },
+  { id: 4, libelle: 'Café', montant: 15, categorie: 'Vie', validee: false },
+];
+
+export default function App() {
+  const [depenses, setDepenses] = useState<Depense[]>(DEPENSES_INITIALES);
+  
+  const [libelle, setLibelle] = useState('');
+  const [montant, setMontant] = useState('');
+  const [categorie, setCategorie] = useState<Categorie>('Cours');
+  
+  const [idEnEdition, setIdEnEdition] = useState<number | null>(null);
+  const [filtre, setFiltre] = useState<'Toutes' | 'En attente'>('Toutes');
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  const total = depenses.reduce((sum, d) => sum + d.montant, 0);
+  const totalValide = depenses.filter(d => d.validee).reduce((sum, d) => sum + d.montant, 0);
+  const totalAttente = depenses.filter(d => !d.validee).reduce((sum, d) => sum + d.montant, 0);
+  
+  const budgetRestant = 200 - total;
+  const estDepasse = budgetRestant < 0;
+
+  const gererSoumission = () => {
+    setErreur(null);
+    
+    const libelleNettoye = libelle.trim();
+    if (libelleNettoye === '') {
+      setErreur("Le libellé ne peut pas être vide.");
+      return;
+    }
+
+    const montantNettoye = montant.replace(',', '.');
+    const regexMontant = /^\d+(\.\d{1,2})?$/; 
+    
+    if (!regexMontant.test(montantNettoye)) {
+      setErreur("Le montant doit être un nombre positif (max 2 décimales).");
+      return;
+    }
+
+    const montantNombre = parseFloat(montantNettoye);
+    if (montantNombre <= 0) {
+      setErreur("Le montant doit être supérieur à 0.");
+      return;
+    }
+    if (idEnEdition !== null) {
+      setDepenses(depenses.map(d => 
+        d.id === idEnEdition ? { ...d, libelle: libelleNettoye, montant: montantNombre, categorie } : d
+      ));
+    } else {
+      const nouvelId = depenses.length > 0 ? Math.max(...depenses.map(d => d.id)) + 1 : 1;
+      const nouvelleDepense: Depense = {
+        id: nouvelId,
+        libelle: libelleNettoye,
+        montant: montantNombre,
+        categorie,
+        validee: false, 
+      };
+      setDepenses([...depenses, nouvelleDepense]);
+    }
+
+
+    annulerEdition();
+  };
+
+  const annulerEdition = () => {
+    setLibelle('');
+    setMontant('');
+    setCategorie('Cours');
+    setIdEnEdition(null);
+    setErreur(null);
+  };
+
+  const preparerEdition = (depense: Depense) => {
+    setLibelle(depense.libelle);
+    setMontant(depense.montant.toString());
+    setCategorie(depense.categorie);
+    setIdEnEdition(depense.id);
+    setErreur(null);
+  };
+
+  const basculerStatut = (id: number) => {
+    setDepenses(depenses.map(d => 
+      d.id === id ? { ...d, validee: !d.validee } : d
+    ));
+  };
+
+  const supprimerDepense = (id: number) => {
+    if (idEnEdition === id) {
+      annulerEdition();
+    }
+    setDepenses(depenses.filter(d => d.id !== id));
+  };
+
+  const depensesAffichees = filtre === 'Toutes' 
+    ? depenses 
+    : depenses.filter(d => !d.validee)
+  return (
+    <SafeAreaView style={styles.container}>
+      <Text style={styles.titre}>CampusBudget</Text>
+      <Text style={styles.sousTitre}>Mes dépenses étudiantes</Text>
+
+     {}
+      <View style={styles.statsContainer}>
+        <Text style={styles.statsText}>Total : {total} MAD</Text>
+        {estDepasse ? (
+          <Text style={styles.alerte}>Budget dépassé de {Math.abs(budgetRestant)} MAD</Text>
+        ) : (
+          <Text style={styles.statsText}>Budget restant : {budgetRestant} MAD</Text>
+        )}
+        <Text style={styles.sousStats}>
+          Validé : {totalValide} MAD | En attente : {totalAttente} MAD
+        </Text>
+      </View>
+
+      {}
+      <View style={styles.formContainer}>
+        <TextInput
+          style={styles.input}
+          placeholder="Libellé"
+          value={libelle}
+          onChangeText={setLibelle}
+        />
+        <TextInput
+          style={styles.input}
+          placeholder="Montant"
+          keyboardType="numeric"
+          value={montant}
+          onChangeText={setMontant}
+        />
+        
+        {}
+        <View style={styles.categoriesRow}>
+          {['Cours', 'Transport', 'Vie'].map(cat => (
+            <Pressable 
+              key={cat} 
+              style={[styles.catBtn, categorie === cat && styles.catBtnActive]}
+              onPress={() => setCategorie(cat as Categorie)}
+            >
+              <Text style={categorie === cat ? styles.catTextActive : styles.catText}>{cat}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        {erreur && <Text style={styles.erreurText}>{erreur}</Text>}
+
+        <Pressable style={styles.btnPrincipal} onPress={gererSoumission}>
+          <Text style={styles.btnText}>{idEnEdition !== null ? 'Enregistrer' : 'Ajouter'}</Text>
+        </Pressable>
+        
+        {idEnEdition !== null && (
+          <Pressable style={styles.btnAnnuler} onPress={annulerEdition}>
+            <Text style={styles.btnAnnulerText}>Annuler</Text>
+          </Pressable>
+        )}
+      </View>
+
+     {}
+      <View style={styles.filtresRow}>
+        <Pressable onPress={() => setFiltre('Toutes')} style={[styles.filtreBtn, filtre === 'Toutes' && styles.filtreActif]}>
+          <Text style={styles.filtreText}>Toutes</Text>
+        </Pressable>
+        <Pressable onPress={() => setFiltre('En attente')} style={[styles.filtreBtn, filtre === 'En attente' && styles.filtreActif]}>
+          <Text style={styles.filtreText}>En attente</Text>
+        </Pressable>
+      </View>
+
+      {}
+      <FlatList
+        data={depensesAffichees}
+        keyExtractor={(item) => item.id.toString()}
+        ListEmptyComponent={<Text style={styles.emptyText}>Aucune dépense à afficher.</Text>}
+        renderItem={({ item }) => (
+          <View style={styles.carte}>
+            <View style={styles.carteHeader}>
+              <Text style={styles.carteTitre}>{item.libelle} : {item.montant} MAD</Text>
+              <Text style={styles.carteCategorie}>{item.categorie}</Text>
+            </View>
+            <Text style={item.validee ? styles.statutValide : styles.statutAttente}>
+              {item.validee ? 'Validée' : 'En attente'}
+            </Text>
+            
+            <View style={styles.actionsRow}>
+              <Pressable onPress={() => basculerStatut(item.id)}>
+                <Text style={styles.actionText}>{item.validee ? 'Remettre en attente' : 'Valider'}</Text>
+              </Pressable>
+              <Pressable onPress={() => preparerEdition(item)}>
+                <Text style={styles.actionText}>Modifier</Text>
+              </Pressable>
+              <Pressable onPress={() => supprimerDepense(item.id)}>
+                <Text style={[styles.actionText, { color: 'red' }]}>Supprimer</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { 
+    flex: 1, 
+    backgroundColor: '#f4f7fc', 
+    padding: 20, 
+    paddingTop: 40 
+  },
+  titre: { 
+    fontSize: 24, 
+    fontWeight: 'bold', 
+    color: '#003399', 
+    textAlign: 'center' 
+  },
+  sousTitre: { 
+    fontSize: 14, 
+    color: '#666', 
+    textAlign: 'center', 
+    marginBottom: 15 
+  },
+  statsContainer: { 
+    backgroundColor: '#e6f0ff', 
+    padding: 15, 
+    borderRadius: 10, 
+    alignItems: 'center', 
+    marginBottom: 15 
+  },
+  statsText: { 
+    fontSize: 18, 
+    fontWeight: 'bold', 
+    color: '#003399' 
+  },
+  sousStats: { 
+    fontSize: 14, 
+    color: '#555', 
+    marginTop: 5 
+  },
+  alerte: { 
+    fontSize: 16, 
+    fontWeight: 'bold', 
+    color: 'red' 
+  },
+  formContainer: { 
+    marginBottom: 15 
+  },
+  input: { 
+    backgroundColor: '#fff', 
+    borderWidth: 1, 
+    borderColor: '#ccc', 
+    borderRadius: 8, 
+    padding: 10, 
+    marginBottom: 10 
+  },
+  categoriesRow: { 
+    flexDirection: 'row', 
+    justifyContent: 'space-between', 
+    marginBottom: 10 
+  },
+  catBtn: { 
+    flex: 1, 
+    padding: 8, 
+    backgroundColor: '#fff', 
+    borderRadius: 5, 
+    alignItems: 'center', 
+    borderWidth: 1, 
+    borderColor: '#ccc', 
+    marginHorizontal: 2 
+  },
+  catBtnActive: { 
+    backgroundColor: '#003399', 
+    borderColor: '#003399' 
+  },
+  catText: { 
+    color: '#333' 
+  },
+  catTextActive: { 
+    color: '#fff', 
+    fontWeight: 'bold' 
+  },
+  btnPrincipal: { 
+    backgroundColor: '#003399', 
+    padding: 12, 
+    borderRadius: 8, 
+    alignItems: 'center' 
+  },
+  btnText: { 
+    color: '#fff', 
+    fontWeight: 'bold', 
+    fontSize: 16 
+  },
+  btnAnnuler: { 
+    backgroundColor: '#ccc', 
+    padding: 12, 
+    borderRadius: 8, 
+    alignItems: 'center', 
+    marginTop: 10 
+  },
+  btnAnnulerText: { 
+    color: '#333', 
+    fontWeight: 'bold' 
+  },
+  erreurText: { 
+    color: 'red', 
+    marginBottom: 10, 
+    fontWeight: 'bold' 
+  },
+  filtresRow: { 
+    flexDirection: 'row', 
+    justifyContent: 'center', 
+    marginBottom: 15 
+  },
+  filtreBtn: {
+    paddingVertical: 5,
+    paddingHorizontal: 15,
+  },
+  filtreActif: { 
+    borderBottomWidth: 2, 
+    borderBottomColor: '#003399' 
+  },
+  filtreText: { 
+    fontSize: 16, 
+    fontWeight: 'bold', 
+    color: '#003399' 
+  },
+  carte: { 
+    backgroundColor: '#fff', 
+    padding: 15, 
+    borderRadius: 10, 
+    marginBottom: 10, 
+    borderWidth: 1, 
+    borderColor: '#e0e0e0' 
+  },
+  carteHeader: { 
+    flexDirection: 'row', 
+    justifyContent: 'space-between', 
+    marginBottom: 5 
+  },
+  carteTitre: { 
+    fontSize: 16, 
+    fontWeight: 'bold', 
+    color: '#333' 
+  },
+  carteCategorie: { 
+    fontSize: 14, 
+    color: '#666', 
+    fontStyle: 'italic' 
+  },
+  statutValide: { 
+    color: 'green', 
+    fontSize: 12, 
+    marginBottom: 10 
+  },
+  statutAttente: { 
+    color: 'orange', 
+    fontSize: 12, 
+    marginBottom: 10 
+  },
+  actionsRow: { 
+    flexDirection: 'row', 
+    justifyContent: 'space-between' 
+  },
+  actionText: { 
+    color: '#003399', 
+    fontWeight: 'bold' 
+  },
+  emptyText: { 
+    textAlign: 'center', 
+    marginTop: 20, 
+    color: '#666', 
+    fontSize: 16 
+  },
+});
